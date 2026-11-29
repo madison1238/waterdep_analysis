@@ -465,16 +465,19 @@ def plot_committor_distributions(labels, model_probabilities):
     ice_mask = labels == 1
     fig, ax = plt.subplots(figsize=(9, 7))
     bins = np.linspace(0, 1, 61)
+
     liquid_color = "#1f77b4"
     ice_color = "#ff7f0e"
+    liquid_fill = (31/255, 119/255, 180/255, 0.25)
+    ice_fill = (255/255, 127/255, 14/255, 0.25)
+
     for model_index, probabilities in enumerate(model_probabilities):
         ax.hist(
             probabilities[liquid_mask],
             bins=bins,
             density=True,
-            color=liquid_color,
+            color=liquid_fill,
             edgecolor=liquid_color,
-            alpha=0.65,
             linewidth=2.5,
             histtype="stepfilled"
         )
@@ -482,9 +485,8 @@ def plot_committor_distributions(labels, model_probabilities):
             probabilities[ice_mask],
             bins=bins,
             density=True,
-            color=ice_color,
+            color=ice_fill,
             edgecolor=ice_color,
-            alpha=0.65,
             linewidth=2.5,
             histtype="stepfilled"
         )
