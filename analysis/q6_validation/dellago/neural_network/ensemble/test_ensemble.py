@@ -459,11 +459,12 @@ def plot_accuracy_comparison(all_metrics):
     print("Saved accuracy comparison.")
 
 
+
 def plot_committor_distributions(labels, model_probabilities):
     liquid_mask = labels == -1
     ice_mask = labels == 1
-    fig, ax = plt.subplots(figsize=(9, 6))
-    bins = np.linspace(0, 1, 41)
+    fig, ax = plt.subplots(figsize=(9, 7))
+    bins = np.linspace(0, 1, 61)
     liquid_color = "#1f77b4"
     ice_color = "#ff7f0e"
     for model_index, probabilities in enumerate(model_probabilities):
@@ -473,35 +474,72 @@ def plot_committor_distributions(labels, model_probabilities):
             density=True,
             color=liquid_color,
             edgecolor=liquid_color,
-            alpha=0.18,
-            linewidth=1.3,
-            histtype="stepfilled",
-            label="End in A" if model_index == 0 else None
+            alpha=0.65,
+            linewidth=2.5,
+            histtype="stepfilled"
         )
-
         ax.hist(
             probabilities[ice_mask],
             bins=bins,
             density=True,
             color=ice_color,
             edgecolor=ice_color,
-            alpha=0.18,
-            linewidth=1.3,
-            histtype="stepfilled",
-            label="End in B" if model_index == 0 else None
+            alpha=0.65,
+            linewidth=2.5,
+            histtype="stepfilled"
         )
-    ax.set_xlabel("Predicted Committor", fontsize=14)
-    ax.set_ylabel("Density", fontsize=14)
+
+    ax.set_xlabel("Predicted Committor", fontsize=20)
+    ax.set_ylabel("Density", fontsize=20)
     ax.set_xlim(0, 1)
-    ax.legend(
-        loc="upper left",
-        fontsize=12,
-        frameon=False
+
+    for spine in ax.spines.values():
+        spine.set_linewidth(2.0)
+        spine.set_color("black")
+
+    ax.tick_params(
+        axis="both",
+        which="major",
+        labelsize=17,
+        width=2,
+        length=8
     )
-    ax.tick_params(axis="both", labelsize=12)
+
+    ax.tick_params(
+        axis="both",
+        which="minor",
+        width=1.5,
+        length=4
+    )
+
+    ax.minorticks_on()
+    from matplotlib.patches import Patch
+    legend_handles = [
+        Patch(
+            facecolor="none",
+            edgecolor=liquid_color,
+            linewidth=2.5,
+            label="End in A"
+        ),
+        Patch(
+            facecolor="none",
+            edgecolor=ice_color,
+            linewidth=2.5,
+            label="End in B"
+        )
+    ]
+    ax.legend(
+        handles=legend_handles,
+        loc="upper left",
+        fontsize=18,
+        frameon=False,
+        handlelength=2.0,
+        handleheight=1.0
+    )
+
     plt.tight_layout()
     output_path = RESULTS_DIR / "committor_distributions.png"
-    plt.savefig( output_path, dpi=300,bbox_inches="tight")
+    plt.savefig(output_path, dpi=300, bbox_inches="tight")
     plt.close()
     print(f"Saved committor distributions to: {output_path}")
 
