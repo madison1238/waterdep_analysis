@@ -4,6 +4,7 @@ import numpy as np
 import csv
 
 from pathlib import Path
+from pysr import PySRRegressor
 from model import NucleationMLP
 from dataset import load_datasets
 
@@ -193,6 +194,22 @@ def save_symbolic_data(symbolic_data, dataset_name):
                 break
 
 
+def create_symbolic_model():
+    model = PySRRegressor(niterations=100,populations=15,population_size=33,
+        binary_operators=["+","-","*","/"],
+        unary_operators=["square","cube"],
+        maxsize=20,
+        maxdepth=8,
+        parsimony=0.003,
+        loss="L2DistLoss()",
+        model_selection="best",
+        verbosity=1,
+        progress=True,
+        output_directory=str(RESULTS_DIR / "pysr_output"),
+        run_id="ice_nucleation_symbolic"
+    )
+
+    return model
 
 
 
