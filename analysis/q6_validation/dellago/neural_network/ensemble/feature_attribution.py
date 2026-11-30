@@ -27,7 +27,30 @@ RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-
+label_map = {
+    "nih": r"$n_{Ih}$",
+    "Largest Cluster Size (n)": r"$n$",
+    "E1": r"$\varepsilon_1$",
+    "Radius of Gyration (Rg)": r"$R_g$",
+    "nic": r"$n_{Ic}$",
+    "E2": r"$\varepsilon_2$",
+    "E4": r"$\varepsilon_4$",
+    "E5": r"$\varepsilon_5$",
+    "Anisotropy (I)": r"$I$",
+    "CN Standard Deviation": r"$C_{\sigma}$",
+    "E3": r"$\varepsilon_3$",
+    "nic/n": r"$n_{Ic}/n$",
+    "Voronoi Volume Standard Deviation": r"$V_{\sigma}$",
+    "Q4": r"$Q_4$",
+    "Q6": r"$Q_6$",
+    "E6": r"$\varepsilon_6$",
+    "Voronoi Volume": r"$V_{m}$",
+    "Coordination Number (CN)": r"$C_{m}$",
+    "nih/n": r"$n_{Ih}/n$",
+    "Tetrahedrality": r"$\Theta$",
+    "Acylindricity (J)": r"$J$",
+    "Asphericity (K)": r"$K$"
+}
 
 def load_test_data():
     train_loader, validation_loader, test_loader, feature_columns = (load_datasets())
@@ -170,44 +193,46 @@ def save_attributions(feature_columns, all_attributions):
     return (mean_importance,std_importance,sorted_indices)
 
 
-def plot_feature_attributions(feature_columns,mean_importance,std_importance, sorted_indices):
-    sorted_features = [ feature_columns[idx] for idx in sorted_indices]
-    sorted_means = mean_importance[sorted_indices]
-    sorted_stds = std_importance[sorted_indices]
-    fig, ax = plt.subplots(figsize=(13, 7))
+def plot_feature_attributions(feature_columns, mean_importance, std_importance, sorted_indices):
+    valid_indices = [ idx for idx in sorted_indices if feature_columns[idx] in label_map]
+    sorted_features = [feature_columns[idx] for idx in valid_indices]
+    sorted_labels = [label_map[feature] for feature in sorted_features]
+    sorted_means = mean_importance[valid_indices]
+    sorted_stds = std_importance[valid_indices]
 
+    fig, ax = plt.subplots(figsize=(9, 7))
     x_positions = np.arange(len(sorted_features))
+
     ax.bar(
         x_positions,
         sorted_means,
         yerr=sorted_stds,
-        color="#4C78A8",
-        edgecolor="black",
         linewidth=1.0,
         capsize=3,
         alpha=0.85
     )
 
-    ax.set_xlabel( "Collective Variable",fontsize=12 )
-    ax.set_ylabel( "Feature Attribution (Increase in Loss)",fontsize=12)
-    ax.set_title("Neural Network Feature Attribution", fontsize=14)
     ax.set_xticks(x_positions)
     ax.set_xticklabels(
-        sorted_features,
-        rotation=45,
+        sorted_labels,
+        rotation=90,
         ha="right",
-        fontsize=9
+        fontsize=15
     )
 
-    ax.tick_params( axis="y",labelsize=10)
+    ax.set_xlabel("CV", fontsize=20)
+    ax.set_ylabel("Attribution", fontsize=20)
+    ax.tick_params(axis="y", labelsize=15)
 
-    ax.axhline( y=0, color="black",linewidth=0.8)
-
+    ax.axhline(y=0, color="black", linewidth=0.8)
     ax.set_axisbelow(True)
+
     fig.tight_layout()
+
     output_path = RESULTS_DIR / "feature_attributions.png"
-    fig.savefig( output_path, dpi=300,bbox_inches="tight")
+    fig.savefig(output_path, dpi=300, bbox_inches="tight")
     plt.close(fig)
+
     print(f"Saved attribution plot to: {output_path}")
 
 
