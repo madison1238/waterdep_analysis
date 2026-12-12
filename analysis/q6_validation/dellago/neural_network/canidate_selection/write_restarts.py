@@ -31,19 +31,15 @@ def get_original_duration(input_text):
 
 
 def modify_input(input_text, target_timestep):
+    input_text = re.sub(r"(?m)^\s*dump\b.*\n?", "", input_text)
     pattern = r"(?m)^(\s*)run\s+\$\{dur\}\s*(?:#.*)?$"
-
-    replacement = (
-        f"\\g<1>run {target_timestep}\n"
-        f"write_restart restart.config"
-    )
-    modified_text, count = re.subn(pattern,replacement,input_text)
+    replacement = (f"\\g<1>run {target_timestep}\n" f"write_restart restart.config" )
+    modified_text, count = re.subn(pattern, replacement, input_text)
     if count != 1:
         raise ValueError(
             f"Expected exactly one 'run ${{dur}}' command, found {count}"
         )
     return modified_text
-
 
 
 
