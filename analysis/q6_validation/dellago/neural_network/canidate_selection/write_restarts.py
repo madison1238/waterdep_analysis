@@ -30,16 +30,30 @@ def get_original_duration(input_text):
     return int(match.group(1))
 
 
+
 def modify_input(input_text, target_timestep):
     input_text = re.sub(r"(?m)^\s*dump\b.*\n?", "", input_text)
+    pattern = r"(?m)^(?=\s*velocity\b)"
+    replacement = (
+        "minimize 1.0e-6 1.0e-8 1000 10000\n\n"
+        "reset_timestep 0\n\n"
+    )
+    modified_text, count = re.subn(pattern, replacement, input_text, count=1)
+    if count != 1:
+        raise ValueError("Could not find a velocity command")
     pattern = r"(?m)^(\s*)run\s+\$\{dur\}\s*(?:#.*)?$"
-    replacement = (f"\\g<1>run {target_timestep}\n" f"write_restart restart.config" )
-    modified_text, count = re.subn(pattern, replacement, input_text)
+    replacement = (
+        f"\\g<1>run {target_timestep}\n"
+        f"write_restart restart.config"
+    )
+
+    modified_text, count = re.subn(pattern, replacement, modified_text)
     if count != 1:
         raise ValueError(
             f"Expected exactly one 'run ${{dur}}' command, found {count}"
         )
     return modified_text
+
 
 
 
