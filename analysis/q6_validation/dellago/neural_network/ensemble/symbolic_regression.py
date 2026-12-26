@@ -1,12 +1,26 @@
+print("Importing PySR...", flush=True)
+from pysr import PySRRegressor
+
+print("Importing standard libraries...", flush=True)
 import sys
+import csv
+from pathlib import Path
+
+print("Importing PyTorch...", flush=True)
 import torch
 import numpy as np
-import csv
+import torch.nn.functional as F
+from torch.utils.data import DataLoader
 
-from pathlib import Path
-from pysr import PySRRegressor
+print("Importing project modules...", flush=True)
+PROJECT_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PROJECT_DIR))
+
 from model import NucleationMLP
 from dataset import load_datasets
+
+print("ALL IMPORTS COMPLETED", flush=True)
+
 
 
 
@@ -14,10 +28,6 @@ NUM_MODELS = 10
 BATCH_SIZE = 16
 
 BASE_DIR = Path(__file__).resolve().parent
-PROJECT_DIR = BASE_DIR.parent
-
-sys.path.insert(0, str(PROJECT_DIR))
-
 MODEL_DIR = BASE_DIR / "models"
 RESULTS_DIR = BASE_DIR / "results"
 RESULTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -202,7 +212,7 @@ def create_symbolic_model():
         maxdepth=8,
         parsimony=0.003,
         loss="L2DistLoss()",
-        model_selection="best",
+        model_selection="accuracy",
         verbosity=1,
         progress=True,
         output_directory=str(RESULTS_DIR / "pysr_output"),
@@ -212,45 +222,93 @@ def create_symbolic_model():
     return model
 
 
+def load_symbolic_data(filename):
+    features = []
+    targets = []
+    file_path = RESULTS_DIR / filename
+    with open(file_path, "r", newline="") as file:
+        reader = csv.DictReader(file)
+        required_columns = SYMBOLIC_FEATURES + ["Ensemble Logit"]
+        missing_columns = [
+            column for column in required_columns
+            if column not in reader.fieldnames
+        ]
+        if missing_columns:
+            raise ValueError(
+                f"{filename} is missing columns: {missing_columns}"
+            )
+        for row in reader:
+            feature_values = [
+                float(row[column])
+                for column in SYMBOLIC_FEATURES
+            ]
+
+            target = float(row["Ensemble Logit"])
+            features.append(feature_values)
+            targets.append(target)
+    X = np.array(features, dtype=np.float64)
+    y = np.array(targets, dtype=np.float64)
+    print(f"\nLoaded {filename}")
+    print(f"Samples: {len(X)}")
+    print(f"Features: {X.shape[1]}")
+
+    return X, y
+
+
+def fit_symbolic_model():
+    print("\n========== SYMBOLIC REGRESSION FITTING ==========")
+
+    X_train, y_train = load_symbolic_data("symbolic_train.csv")
+    X_validation, y_validation = load_symbolic_data("symbolic_validation.csv")
+    symbolic_model = create_symbolic_model()
+    symbolic_model.fit(X_train, y_train)
+    print("\nSymbolic regression fitting complete!")
+
+    validation_predictions = symbolic_model.predict(X_validation)
+
+    validation_mse = np.mean((y_validation - validation_predictions) ** 2)
+    validation_rmse = np.sqrt(validation_mse)
+    print("\nValidation Results:")
+    print(f"MSE:  {validation_mse:.6f}")
+    print(f"RMSE: {validation_rmse:.6f}")
+
+    return symbolic_model
+
+
 
 def main():
+    print("\nStarting symbolic regression workflow...", flush=True)
     print("\n========== SYMBOLIC REGRESSION DATA PREPARATION ==========")
-    train_loader, validation_loader, test_loader, feature_columns = load_symbolic_datasets()
-
+    print("\n[1] Loading datasets...", flush=True)
+    train_loader, validation_loader, test_loader, feature_columns = (load_symbolic_datasets())
+    print("\n[2] Checking symbolic features...", flush=True)
     for feature in SYMBOLIC_FEATURES:
         if feature not in feature_columns:
             raise ValueError(
                 f"Selected feature '{feature}' not found in dataset."
             )
-
+    print("\n[3] Loading neural network ensemble...", flush=True)
     models = load_ensemble(feature_columns)
-    train_data = generate_predictions(
-        models,
-        train_loader,
-        feature_columns,
-        "Training"
-    )
 
-    validation_data = generate_predictions(
-        models,
-        validation_loader,
-        feature_columns,
-        "Validation"
-    )
+    print("\n[4] Generating training predictions...", flush=True)
+    train_data = generate_predictions( models, train_loader, feature_columns, "Training")
+    print("\n[5] Generating validation predictions...", flush=True)
+    validation_data = generate_predictions( models, validation_loader, feature_columns, "Validation")
+    print("\n[6] Generating testing predictions...", flush=True)
+    test_data = generate_predictions( models, test_loader, feature_columns, "Testing")
 
-    test_data = generate_predictions(
-        models,
-        test_loader,
-        feature_columns,
-        "Testing"
-    )
-
+    print("\n[7] Saving symbolic datasets...", flush=True)
     save_symbolic_data(train_data, "train")
     save_symbolic_data(validation_data, "validation")
     save_symbolic_data(test_data, "test")
 
-    print("\nSymbolic regression data preparation complete!")
+    print("\n========== SYMBOLIC REGRESSION FITTING ==========")
 
+    print("\n[8] Fitting symbolic regression model...", flush=True)
+    symbolic_model = fit_symbolic_model()
+    print("\nSymbolic regression complete!")
+    return symbolic_model
 
 if __name__ == "__main__":
     main()
+
