@@ -141,11 +141,12 @@ if df["T_water"].isna().any():
     )
 
 
+T_IDEAL = 350.0  # K
 df["volume_m3"] = df["volume_A3"] * 1e-30
-df["P_water_pa"] = (df["N1"] * K_B * df["T_water"] / df["volume_m3"])
-df["P_sat_mW_pa"] = df["T_water"].apply(calculate_mw_saturation_pressure)
-
-df["S"] = df["P_water_pa"] / df["P_sat_mW_pa"]
+df["P_water_pa"] = (df["N1"] * K_B * T_IDEAL / df["volume_m3"])
+P_SAT_350 = calculate_mw_saturation_pressure(T_IDEAL)
+df["P_sat_mW_pa"] = P_SAT_350
+df["S_350"] = df["P_water_pa"] / df["P_sat_mW_pa"]
 
 df.to_csv(OUT_CSV, index=False)
 print(f"\nSaved {OUT_CSV}")
@@ -155,7 +156,7 @@ fig, (ax1, ax2) = plt.subplots(
 )
 
 # Top panel Supersaturation
-ax1.plot(df["time_ns"], df["S"], "r-", lw=1.2,label=r"$S$")
+ax1.plot(df["time_ns"], df["S_350"], "r-", lw=1.2,label=r"$S$")
 ax1.set_ylabel(r"Supersaturation, $S$")
 ax1.tick_params(direction="in", top=True, right=True)
 ax1.legend(frameon=False)

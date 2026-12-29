@@ -22,7 +22,7 @@ AVERAGE_COLUMNS = [
     "T_ar",
     "P_water_pa",
     "P_sat_mW_pa",
-    "S"
+    "S_350"
 ]
 
 
@@ -88,8 +88,8 @@ print(f"\nSaved ensemble data: {OUT_CSV}")
 
 
 fig, (ax1, ax2) = plt.subplots( 2, 1, figsize=(7, 8), sharex=True)
-mean = ensemble_df["S_mean"].to_numpy()
-sem = ensemble_df["S_sem"].to_numpy()
+mean = ensemble_df["S_350_mean"].to_numpy()
+sem = ensemble_df["S_350_sem"].to_numpy()
 ax1.plot(
     reference_times,
     mean,
