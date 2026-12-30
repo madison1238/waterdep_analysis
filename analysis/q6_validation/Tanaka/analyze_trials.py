@@ -13,6 +13,7 @@ TEMP_FILE = "temperatures.dat"
 OUT_CSV = "clusters_5d.csv"
 OUT_PLOT = "clusters_5d.png"
 
+T_REFERENCE = 395.0  # K
 R_CUT = 3.33
 TS = 2.0
 K_B = 1.380649e-23  
@@ -51,6 +52,11 @@ def calculate_mw_saturation_pressure(T):
     return (rho_kg_m3 / M_MW) * R * T
 
 
+P_SAT_FIXED = calculate_mw_saturation_pressure(T_REFERENCE)
+
+print(f"Fixed reference temperature: {T_REFERENCE} K")
+print(f"Fixed mW saturation pressure: {P_SAT_FIXED:.2f} Pa")
+
 trajectory_files = sorted(Path(".").glob(TRAJ_PATTERN))
 if len(trajectory_files) == 0:
     raise FileNotFoundError("No .lammpstrj trajectory found!")
@@ -73,12 +79,8 @@ temp_df = pd.read_csv(
 temp_df["timestep"] = temp_df["timestep"].astype(int)
 
 
-
-
 pipeline = import_file(TRAJ_FILE)
 pipeline.modifiers.append(ClusterAnalysisModifier(cutoff=R_CUT,sort_by_size=True))
-
-
 
 
 rows = []
@@ -141,22 +143,33 @@ if df["T_water"].isna().any():
     )
 
 
-T_IDEAL = 350.0  # K
 df["volume_m3"] = df["volume_A3"] * 1e-30
-df["P_water_pa"] = (df["N1"] * K_B * T_IDEAL / df["volume_m3"])
-P_SAT_350 = calculate_mw_saturation_pressure(T_IDEAL)
-df["P_sat_mW_pa"] = P_SAT_350
-df["S_350"] = df["P_water_pa"] / df["P_sat_mW_pa"]
+# Fixed-reference supersaturation calculation
+df["P_water_pa"] = (df["N1"] * K_B * T_REFERENCE / df["volume_m3"])
+df["P_sat_mW_pa"] = P_SAT_FIXED
+df["S"] = df["P_water_pa"] / df["P_sat_mW_pa"]
 
 df.to_csv(OUT_CSV, index=False)
 print(f"\nSaved {OUT_CSV}")
+
+
+print(
+    df[[
+        "time_ns",
+        "N1",
+        "T_water",
+        "P_water_pa",
+        "P_sat_mW_pa",
+        "S"
+    ]].head(20).to_string(index=False)
+)
 
 fig, (ax1, ax2) = plt.subplots(
     2, 1, figsize=(7, 8), sharex=True
 )
 
 # Top panel Supersaturation
-ax1.plot(df["time_ns"], df["S_350"], "r-", lw=1.2,label=r"$S$")
+ax1.plot(df["time_ns"], df["S"], "r-", lw=1.2,label=r"$S$")
 ax1.set_ylabel(r"Supersaturation, $S$")
 ax1.tick_params(direction="in", top=True, right=True)
 ax1.legend(frameon=False)
@@ -178,5 +191,43 @@ plt.tight_layout()
 plt.savefig(OUT_PLOT, dpi=300)
 plt.close()
 
+
 print(f"Saved {OUT_PLOT}")
 
+# Temperature evolution plot
+fig, ax = plt.subplots(figsize=(7, 5))
+
+ax.plot(
+    df["time_ns"],
+    df["T_water"],
+    color="red",
+    lw=1.5,
+    label="Water"
+)
+
+ax.plot(
+    df["time_ns"],
+    df["T_ar"],
+    color="blue",
+    lw=1.5,
+    label="Argon"
+)
+
+ax.axhline(
+    y=350,
+    color="black",
+    linestyle="--",
+    lw=1,
+    label="Target temperature (350 K)"
+)
+
+ax.set_xlabel("t [ns]")
+ax.set_ylabel("Temperature [K]")
+ax.tick_params(direction="in", top=True, right=True)
+ax.legend(frameon=False)
+
+plt.tight_layout()
+plt.savefig("temperature_5d.png", dpi=300)
+plt.close()
+
+print("Saved temperature_5d.png")
