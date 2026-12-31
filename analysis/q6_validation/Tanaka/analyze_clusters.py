@@ -8,7 +8,7 @@ OUT_CSV = "clusters_5d.csv"
 R_CUT = 3.33
 TS = 2.0
 
-T_WATER = 395.0
+T_WATER = 350.0
 P_SAT_PA = 4882.1# placeholder
 K_B = 1.380649e-23
 
