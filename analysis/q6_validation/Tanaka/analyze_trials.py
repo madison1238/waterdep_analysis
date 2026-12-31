@@ -13,10 +13,16 @@ TEMP_FILE = "temperatures.dat"
 OUT_CSV = "clusters_5d.csv"
 OUT_PLOT = "clusters_5d.png"
 
-T_REFERENCE = 395.0  # K
+T_REFERENCE = 350.0  # K
 R_CUT = 3.33
 TS = 2.0
 K_B = 1.380649e-23  
+
+NITH_VALUES = [ 20, 30, 40]
+
+#range used for nucleation-rate fitting
+N_MIN = 5
+N_MAX = 10
 
 
 # mW coexistence data from Coe et al. (2022), Table II
@@ -98,33 +104,29 @@ for frame in range(pipeline.source.num_frames):
     
     sizes = np.asarray(data.tables["clusters"]["Cluster Size"][:] )
     n1 = int(np.sum(sizes == 1))
-    n20 = int(np.sum(sizes > 20))
-    n30 = int(np.sum(sizes > 30))
-    n40 = int(np.sum(sizes > 40))
+    nith_counts = {ith: int(np.sum(sizes > ith)) for ith in NITH_VALUES}
     imax = int(np.max(sizes)) if len(sizes) > 0 else 0
 
-    rows.append({
-        "frame": frame,
-        "timestep": timestep,
-        "time_ns": t_ns,
-        "volume_A3": data.cell.volume,
-        "N1": n1,
-        "N_gt20": n20,
-        "N_gt30": n30,
-        "N_gt40": n40,
-        "imax": imax
-    })
+    row = {
+    "frame": frame,
+    "timestep": timestep,
+    "time_ns": t_ns,
+    "volume_A3": data.cell.volume,
+    "N1": n1,
+    "imax": imax
+    }
+    for ith, count in nith_counts.items():
+        row[f"N_gt{ith}"] = count
+    rows.append(row)
 
     if frame % 75 == 0:
         print(
             f"Frame {frame:4d} | "
             f"t={t_ns:6.2f} ns | "
             f"N1={n1:4d} | "
-            f"N(>20)={n20:3d} | "
-            f"N(>30)={n30:3d} | "
-            f"N(>40)={n40:3d} | "
             f"i_max={imax:4d}"
         )
+
 cluster_df = pd.DataFrame(rows)
 df = cluster_df.merge(
     temp_df,
@@ -153,81 +155,147 @@ df.to_csv(OUT_CSV, index=False)
 print(f"\nSaved {OUT_CSV}")
 
 
-print(
-    df[[
-        "time_ns",
-        "N1",
-        "T_water",
-        "P_water_pa",
-        "P_sat_mW_pa",
-        "S"
-    ]].head(20).to_string(index=False)
-)
 
+# Plot supersaturation and cluster populations
 fig, (ax1, ax2) = plt.subplots(
-    2, 1, figsize=(7, 8), sharex=True
+    2, 1,
+    sharex=True,
+    figsize=(7, 8),
+    gridspec_kw={
+        "height_ratios": [1, 1.3],
+        "hspace": 0.0
+    }
 )
 
-# Top panel Supersaturation
-ax1.plot(df["time_ns"], df["S"], "r-", lw=1.2,label=r"$S$")
-ax1.set_ylabel(r"Supersaturation, $S$")
+times = df["time_ns"].to_numpy()
+S_arr = df["S"].to_numpy()
+
+colors = plt.get_cmap("tab10").colors
+ax1.plot(
+    times,
+    S_arr,
+    color="black",
+    lw=1.2
+)
+
+ax1.set_ylabel(r"$S$")
 ax1.tick_params(direction="in", top=True, right=True)
-ax1.legend(frameon=False)
+box_vol_cm3 = df["volume_A3"].iloc[0] * 1e-24
+rate_results = []
+for i, ith in enumerate(NITH_VALUES):
+    color = colors[i % len(colors)]
+    column = f"N_gt{ith}"
+    n_arr = df[column].to_numpy()
+    start_candidates = np.where(n_arr >= N_MIN)[0]
+    if len(start_candidates) == 0:
+        print(f"ith={ith}: Population never reaches {N_MIN}.")
+        ax2.plot(
+            times,
+            n_arr,
+            color=color,
+            lw=1.2,
+            label=rf"$i_{{th}}={ith}$ (no fit)"
+        )
+        continue
 
-# Bottom panel Cluster counts
-ax2.plot(df["time_ns"], df["N_gt20"], "k-", lw=1.2,
-         label=r"$i_{\mathrm{th}}=20$")
-ax2.plot(df["time_ns"], df["N_gt30"], "b-", lw=1.2,
-         label=r"$i_{\mathrm{th}}=30$")
-ax2.plot(df["time_ns"], df["N_gt40"], "g-", lw=1.2,
-         label=r"$i_{\mathrm{th}}=40$")
+    start_idx = start_candidates[0]
 
-ax2.set_xlabel("t [ns]")
+    end_candidates = np.where(n_arr[start_idx + 1:] >= N_MAX)[0]
+    if len(end_candidates) == 0:
+        print(f"ith={ith}: Population never reaches {N_MAX}.")
+        ax2.plot(
+            times,
+            n_arr,
+            color=color,
+            lw=1.2,
+            label=rf"$i_{{th}}={ith}$ (no fit)"
+        )
+        continue
+
+    end_idx = start_idx + 1 + end_candidates[0]
+
+    fit_indices = np.arange(start_idx, end_idx + 1)
+    t_data = times[fit_indices]
+    n_data = n_arr[fit_indices]
+    slope_ns, intercept = np.polyfit(
+        t_data,
+        n_data,
+        1
+    )
+
+    J_md = slope_ns * 1e9 / box_vol_cm3
+
+    S_avg = np.mean(S_arr[fit_indices])
+
+    t_fit = np.linspace(
+        t_data[0],
+        t_data[-1],
+        50
+    )
+
+    n_fit = slope_ns * t_fit + intercept
+    ax2.plot(
+        times,
+        n_arr,
+        color=color,
+        lw=1.2,
+        label=rf"$i_{{th}}={ith},\ J={J_md:.2e}$ cm$^{{-3}}$s$^{{-1}}$"
+    )
+    ax2.plot(
+        t_fit,
+        n_fit,
+        color="red",
+        linestyle="--",
+        lw=1.5
+    )
+    ax2.plot(
+    [t_data[0], t_data[-1]],
+    [n_fit[0], n_fit[-1]],
+    linestyle="none",
+    marker="o",
+    markersize=7,
+    markerfacecolor="none",
+    markeredgecolor="red",
+    markeredgewidth=1.5
+)
+
+    rate_results.append({
+        "ith": ith,
+        "J_cm-3_s-1": J_md,
+        "slope_clusters_ns": slope_ns,
+        "t_start_ns": t_data[0],
+        "t_end_ns": t_data[-1],
+        "N_start": n_data[0],
+        "N_end": n_data[-1],
+        "S_avg": S_avg,
+        "n_fit_points": len(fit_indices)
+    })
+
+    print(
+        f"ith={ith} | "
+        f"J={J_md:.3e} cm^-3 s^-1 | "
+        f"interval={t_data[0]:.3f}-{t_data[-1]:.3f} ns | "
+        f"N={n_data[0]} to {n_data[-1]} | "
+        f"S_avg={S_avg:.3f}"
+    )
+
+
+ax2.set_xlabel(r"$t$ [ns]")
 ax2.set_ylabel(r"$N(>i_{\mathrm{th}})$")
 ax2.tick_params(direction="in", top=True, right=True)
-ax2.legend(frameon=False)
+ax2.set_ylim(bottom=0)
+ax2.legend(
+    frameon=False,
+    fontsize=9,
+    loc="best"
+)
 
 plt.tight_layout()
-plt.savefig(OUT_PLOT, dpi=300)
+plt.savefig(OUT_PLOT, dpi=300, bbox_inches="tight")
 plt.close()
 
+rate_df = pd.DataFrame(rate_results)
+rate_df.to_csv("nucleation_rates_5d.csv", index=False)
 
-print(f"Saved {OUT_PLOT}")
-
-# Temperature evolution plot
-fig, ax = plt.subplots(figsize=(7, 5))
-
-ax.plot(
-    df["time_ns"],
-    df["T_water"],
-    color="red",
-    lw=1.5,
-    label="Water"
-)
-
-ax.plot(
-    df["time_ns"],
-    df["T_ar"],
-    color="blue",
-    lw=1.5,
-    label="Argon"
-)
-
-ax.axhline(
-    y=350,
-    color="black",
-    linestyle="--",
-    lw=1,
-    label="Target temperature (350 K)"
-)
-
-ax.set_xlabel("t [ns]")
-ax.set_ylabel("Temperature [K]")
-ax.tick_params(direction="in", top=True, right=True)
-ax.legend(frameon=False)
-
-plt.tight_layout()
-plt.savefig("temperature_5d.png", dpi=300)
-plt.close()
-
-print("Saved temperature_5d.png")
+print(f"\nSaved {OUT_PLOT}")
+print("Saved nucleation_rates_5d.csv")
